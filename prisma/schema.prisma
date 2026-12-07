@@ -1,0 +1,344 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ARTIST
+  GALLERY
+  COLLECTOR
+  PLATFORM_REVIEWER
+  SUPER_ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  PASSED
+  FAILED
+}
+
+enum ArtworkStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  VERIFIED
+  DISPUTED
+}
+
+enum TransferStatus {
+  PENDING
+  ACCEPTED_BY_CURRENT_OWNER
+  ACCEPTED_BY_NEW_OWNER
+  CONFIRMED
+  FROZEN
+  CANCELLED
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+}
+
+// [REVIEW FIX #6] New enum backing PR-AI-003's reviewer verdict requirement
+enum DuplicateFlagVerdict {
+  PENDING
+  CONFIRMED_MATCH
+  FALSE_POSITIVE
+}
+
+enum SubscriptionTier {
+  FREE
+  PRO
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum NotificationChannel {
+  EMAIL
+  IN_APP
+}
+
+model User {
+  id                 String             @id @default(uuid())
+  role               UserRole
+  email              String             @unique
+  passwordHash       String
+  verificationStatus VerificationStatus @default(PENDING)
+  // [REVIEW FIX #10] Nullable region field added now so Open Questions 1 and 6
+  // can resolve later without a restructuring migration.
+  region             String?
+  createdAt          DateTime           @default(now())
+
+  artistProfile      ArtistProfile?
+  galleryProfile     GalleryProfile?
+  ownershipRecords   OwnershipRecord[]
+  transfersInitiated TransferRequest[] @relation("Initiator")
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+  subscription       Subscription?
+  sessions           Session[]
+
+  @@index([role])
+}
+
+model ArtistProfile {
+  id       String  @id @default(uuid())
+  userId   String  @unique
+  user     User    @relation(fields: [userId], references: [id])
+  fullName String
+  bio      String?
+
+  artworks             Artwork[]
+  registrationRequests RegistrationRequest[]
+  consentGrants        ConsentGrant[]
+
+  @@index([userId])
+}
+
+model GalleryProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+  name   String
+
+  registrationRequests RegistrationRequest[]
+  consentGrants        ConsentGrant[]
+
+  @@index([userId])
+}
+
+// A GALLERY submits this; it becomes an Artwork only after the linked
+// ConsentGrant is accepted.
+model RegistrationRequest {
+  id                   String         @id @default(uuid())
+  galleryProfileId     String
+  galleryProfile       GalleryProfile @relation(fields: [galleryProfileId], references: [id])
+  artistProfileId      String
+  artistProfile        ArtistProfile  @relation(fields: [artistProfileId], references: [id])
+  proposedTitle        String
+  proposedMedium       String
+  proposedDimensions   String
+  proposedCreationDate DateTime
+  createdAt            DateTime       @default(now())
+
+  consentGrant     ConsentGrant?
+  resultingArtwork Artwork?
+
+  @@index([galleryProfileId])
+  @@index([artistProfileId])
+}
+
+model ConsentGrant {
+  id                    String              @id @default(uuid())
+  registrationRequestId String              @unique
+  registrationRequest   RegistrationRequest @relation(fields: [registrationRequestId], references: [id])
+  artistProfileId       String
+  artistProfile         ArtistProfile       @relation(fields: [artistProfileId], references: [id])
+  galleryProfileId      String
+  galleryProfile        GalleryProfile      @relation(fields: [galleryProfileId], references: [id])
+  accepted              Boolean             @default(false)
+  createdAt             DateTime            @default(now())
+
+  @@index([artistProfileId])
+  @@index([galleryProfileId])
+}
+
+model Artwork {
+  id                    String               @id @default(uuid())
+  artistProfileId       String
+  artistProfile         ArtistProfile        @relation(fields: [artistProfileId], references: [id])
+  // Nullable: set only when this Artwork originated from a gallery-assisted
+  // registration (PR-ART-002). Null for artist self-registrations.
+  registrationRequestId String?              @unique
+  registrationRequest   RegistrationRequest? @relation(fields: [registrationRequestId], references: [id])
+  title                 String
+  medium                String
+  dimensions            String
+  creationDate          DateTime
+  status                ArtworkStatus        @default(DRAFT)
+  createdAt             DateTime             @default(now())
+
+  images           ArtworkImage[]
+  certificates     Certificate[]
+  ownershipRecords OwnershipRecord[]
+  transferRequests TransferRequest[]
+  disputeCases     DisputeCase[]
+  addenda          ArtworkAddendum[]
+
+  @@index([artistProfileId])
+  @@index([status])
+}
+
+model ArtworkImage {
+  id             String   @id @default(uuid())
+  artworkId      String
+  artwork        Artwork  @relation(fields: [artworkId], references: [id])
+  storageKey     String // opaque key, never a public URL
+  cryptoHash     String
+  perceptualHash String
+  uploadedAt     DateTime @default(now())
+
+  duplicateFlags          DuplicateFlag[] @relation("SourceImage")
+  matchedByDuplicateFlags DuplicateFlag[] @relation("MatchedImage")
+
+  @@index([artworkId])
+  @@index([perceptualHash])
+}
+
+model Certificate {
+  id         String   @id @default(uuid())
+  artworkId  String
+  artwork    Artwork  @relation(fields: [artworkId], references: [id])
+  storageKey String
+  fileHash   String
+  uploadedAt DateTime @default(now())
+
+  @@index([artworkId])
+}
+
+model ArtworkAddendum {
+  id        String   @id @default(uuid())
+  artworkId String
+  artwork   Artwork  @relation(fields: [artworkId], references: [id])
+  note      String
+  createdAt DateTime @default(now())
+
+  @@index([artworkId])
+}
+
+model OwnershipRecord {
+  id               String    @id @default(uuid())
+  artworkId        String
+  artwork          Artwork   @relation(fields: [artworkId], references: [id])
+  ownerId          String
+  owner            User      @relation(fields: [ownerId], references: [id])
+  possiblyOutdated Boolean   @default(false)
+  startedAt        DateTime  @default(now())
+  endedAt          DateTime?
+
+  @@index([artworkId])
+  @@index([ownerId])
+}
+
+model TransferRequest {
+  id            String         @id @default(uuid())
+  artworkId     String
+  artwork       Artwork        @relation(fields: [artworkId], references: [id])
+  initiatorId   String
+  initiator     User           @relation("Initiator", fields: [initiatorId], references: [id])
+  newOwnerEmail String
+  status        TransferStatus @default(PENDING)
+  // [REVIEW FIX #3] Computed once at creation time and never recomputed.
+  // See PR-BIL-003.
+  feeAmountKobo Int
+  createdAt     DateTime       @default(now())
+  confirmedAt   DateTime?
+
+  @@index([artworkId, status])
+}
+
+model DuplicateFlag {
+  id              String               @id @default(uuid())
+  artworkImageId  String
+  artworkImage    ArtworkImage         @relation("SourceImage", fields: [artworkImageId], references: [id])
+  // [REVIEW FIX #1] Now a proper relation instead of a bare string, so the
+  // database enforces referential integrity and Prisma can traverse it.
+  matchedImageId  String
+  matchedImage    ArtworkImage         @relation("MatchedImage", fields: [matchedImageId], references: [id])
+  similarityScore Float
+  // [REVIEW FIX #6] Backs PR-AI-003. This is what makes duplicate-flag
+  // precision (Section 11) a real, computable metric.
+  reviewerVerdict DuplicateFlagVerdict @default(PENDING)
+  reviewedById    String?
+  createdAt       DateTime             @default(now())
+  reviewedAt      DateTime?
+
+  @@index([artworkImageId])
+  @@index([matchedImageId])
+  @@index([reviewerVerdict])
+}
+
+model DisputeCase {
+  id           String        @id @default(uuid())
+  artworkId    String
+  artwork      Artwork       @relation(fields: [artworkId], references: [id])
+  status       DisputeStatus @default(OPEN)
+  resolution   String?
+  resolvedById String?
+  createdAt    DateTime      @default(now())
+  resolvedAt   DateTime?
+
+  @@index([artworkId])
+  @@index([status])
+}
+
+model Subscription {
+  id        String           @id @default(uuid())
+  userId    String           @unique
+  user      User             @relation(fields: [userId], references: [id])
+  tier      SubscriptionTier @default(FREE)
+  startedAt DateTime         @default(now())
+  endsAt    DateTime?
+
+  @@index([tier])
+}
+
+model Payment {
+  id         String        @id @default(uuid())
+  userId     String
+  amountKobo Int
+  paymentRef String        @unique
+  status     PaymentStatus @default(PENDING)
+  createdAt  DateTime      @default(now())
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Notification {
+  id        String              @id @default(uuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id])
+  channel   NotificationChannel
+  template  String
+  sentAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  targetId  String
+  ipAddress String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([targetId])
+}
+
+// Minimal additive model for DB-backed auth sessions (Phase 1 scaffold).
+// Not in PRD Section 10; added to satisfy documented requirement for server-side,
+// database-backed session revocation/verification. No PRD model/field was altered.
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
