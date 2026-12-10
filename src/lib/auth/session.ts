@@ -13,6 +13,7 @@ export type AuthenticatedUser = {
   email: string;
   role: UserRole;
   verificationStatus: string;
+  emailVerifiedAt: Date | null;
 };
 
 function hashToken(token: string): string {
@@ -58,7 +59,7 @@ export async function getServerAuthUser(): Promise<AuthenticatedUser | null> {
 
   const session = await prisma.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { user: { select: { id: true, email: true, role: true, verificationStatus: true } } },
+    include: { user: { select: { id: true, email: true, role: true, verificationStatus: true, emailVerifiedAt: true } } },
   });
 
   if (!session) return null;

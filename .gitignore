@@ -30,3 +30,7 @@ next-env.d.ts
 # prisma
 prisma/dev.db
 prisma/*.db
+
+# Private local storage (opaque keys, never public)
+.artvault-private-storage/
+

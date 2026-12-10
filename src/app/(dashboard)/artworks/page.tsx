@@ -1,12 +1,12 @@
 ﻿import { getServerAuthUser } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
-import { DashboardShell } from "@/components/layout/dashboard-shell";
 
 export default async function ArtworksPage() {
   const user = await getServerAuthUser();
   if (!user) redirect("/login");
   return (
-    <DashboardShell user={user} title="Artworks">
+    <main>
+      <h1 style={{ margin: "0 0 8px", fontSize: 32, lineHeight: "48px", fontWeight: 600, fontFamily: "var(--font-lora), serif" }}>Artworks</h1>
       <p style={{ margin: "0 0 24px", color: "var(--av-primitives-neutral-tonal-palette-neutral-40, #666)" }}>
         Artwork registration is a Phase 1 capability. No artwork records exist yet.
       </p>
@@ -18,6 +18,6 @@ export default async function ArtworksPage() {
             : "Only artist accounts can register artworks in Phase 1. You can view provenance for verified or disputed artworks when records exist."}
         </p>
       </section>
-    </DashboardShell>
+    </main>
   );
 }

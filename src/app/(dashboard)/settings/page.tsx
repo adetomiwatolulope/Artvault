@@ -1,12 +1,12 @@
 ﻿import { getServerAuthUser } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
-import { DashboardShell } from "@/components/layout/dashboard-shell";
 
 export default async function SettingsPage() {
   const user = await getServerAuthUser();
   if (!user) redirect("/login");
   return (
-    <DashboardShell user={user} title="Settings">
+    <main>
+      <h1 style={{ margin: "0 0 8px", fontSize: 32, lineHeight: "48px", fontWeight: 600, fontFamily: "var(--font-lora), serif" }}>Settings</h1>
       <p style={{ margin: "0 0 24px", color: "var(--av-primitives-neutral-tonal-palette-neutral-40, #666)" }}>
         Account settings are limited in this scaffold.
       </p>
@@ -18,6 +18,6 @@ export default async function SettingsPage() {
           <div><dt style={{ color: "var(--av-primitives-neutral-tonal-palette-neutral-40, #666)" }}>Identity verification</dt><dd style={{ margin: "4px 0 0" }}>{user.verificationStatus}</dd></div>
         </dl>
       </section>
-    </DashboardShell>
+    </main>
   );
 }

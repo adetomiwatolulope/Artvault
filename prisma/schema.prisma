@@ -75,16 +75,19 @@ model User {
   // [REVIEW FIX #10] Nullable region field added now so Open Questions 1 and 6
   // can resolve later without a restructuring migration.
   region             String?
+  // Additive: email-address verification timestamp (separate from identity document verificationStatus).
+  emailVerifiedAt    DateTime?
   createdAt          DateTime           @default(now())
 
-  artistProfile      ArtistProfile?
-  galleryProfile     GalleryProfile?
-  ownershipRecords   OwnershipRecord[]
-  transfersInitiated TransferRequest[] @relation("Initiator")
-  auditLogs          AuditLog[]
-  notifications      Notification[]
-  subscription       Subscription?
-  sessions           Session[]
+  artistProfile           ArtistProfile?
+  galleryProfile          GalleryProfile?
+  ownershipRecords        OwnershipRecord[]
+  transfersInitiated      TransferRequest[]        @relation("Initiator")
+  auditLogs               AuditLog[]
+  notifications           Notification[]
+  subscription            Subscription?
+  sessions                Session[]
+  emailVerificationTokens EmailVerificationToken[]
 
   @@index([role])
 }
@@ -340,5 +343,39 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+// Minimal additive model for one-time email verification links (requested).
+// Additive only: no PRD Section 10 model/field was renamed/removed/retyped.
+model EmailVerificationToken {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Additive idempotency record for create-account requests.
+// Prevents duplicate account creation on retries/double-submit/races.
+model SignupIdempotencyRecord {
+  id           String    @id @default(uuid())
+  key          String    @unique
+  email        String
+  requestHash  String
+  status       String
+  userId       String?
+  responseCode String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  completedAt  DateTime?
+  expiresAt    DateTime
+
+  @@index([email])
   @@index([expiresAt])
 }
