@@ -82,9 +82,10 @@ export async function getAuthorizedPrivateFile(params: {
 
   const isOwningArtist = user.role === "ARTIST" && artwork.artistProfile.userId === user.id;
   const isReviewer = user.role === "PLATFORM_REVIEWER";
+  const isPublicProvenance = artwork.status === "VERIFIED" || artwork.status === "DISPUTED";
 
   let isCurrentOwner = false;
-  if (!isOwningArtist && !isReviewer && (artwork.status === "VERIFIED" || artwork.status === "DISPUTED")) {
+  if (!isOwningArtist && !isReviewer && isPublicProvenance) {
     const ownerRecord = await prisma.ownershipRecord.findFirst({
       where: { artworkId, ownerId: user.id, endedAt: null },
       select: { id: true },
@@ -92,8 +93,17 @@ export async function getAuthorizedPrivateFile(params: {
     isCurrentOwner = Boolean(ownerRecord);
   }
 
-  if (!isOwningArtist && !isReviewer && !isCurrentOwner) {
-    throw new PrivateFileAccessError(403, "FORBIDDEN", "You do not have permission to access this file.");
+  if (kind === "image") {
+    // Public provenance (PR-OWN-002): images of VERIFIED/DISPUTED artworks are
+    // viewable by any authenticated user through a signed, short-lived URL.
+    if (!isOwningArtist && !isReviewer && !isCurrentOwner && !isPublicProvenance) {
+      throw new PrivateFileAccessError(403, "FORBIDDEN", "You do not have permission to access this file.");
+    }
+  } else {
+    // Certificates remain restricted to the owning artist, reviewers, and the current owner.
+    if (!isOwningArtist && !isReviewer && !isCurrentOwner) {
+      throw new PrivateFileAccessError(403, "FORBIDDEN", "You do not have permission to access this file.");
+    }
   }
 
   let storageKey: string;

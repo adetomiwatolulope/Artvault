@@ -3,7 +3,17 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { AuthenticatedUser } from "@/lib/auth/session";
 import { type ArtworkStatus } from "@prisma/client";
-import { artworkDetailsSchema, normalizeDimensions, saveDraftSchema } from "@/modules/artworks/schemas/registration";
+import {
+  artworkDetailsSchema,
+  normalizeArtworkPriceInput,
+  normalizeDimensions,
+  saveDraftSchema,
+} from "@/modules/artworks/schemas/registration";
+import {
+  formatMinorAmount,
+  isSupportedCurrency,
+  type SupportedCurrency,
+} from "@/lib/constants/currencies";
 import { storePrivateBytes, deletePrivateBytes, statPrivateBytes, sha256Hex } from "@/lib/storage/private-storage";
 import { createSignedFileUrl } from "@/lib/storage/signed-url";
 import { computePerceptualHash, perceptualSimilarityScore } from "@/modules/artworks/services/perceptual-hash";
@@ -194,6 +204,9 @@ export type RegistrationDraftView = {
   width: string;
   height: string;
   dimensionUnit: "cm" | "in";
+  priceAmount: string;
+  priceCurrency: string;
+  priceType: "" | "ASKING_PRICE" | "ESTIMATED_VALUE" | "NOT_FOR_SALE";
   status: ArtworkStatus;
   images: RegistrationDraftImageView[];
   certificate: RegistrationDraftCertificateView | null;
@@ -275,6 +288,11 @@ export async function getDraftForArtist(user: AuthenticatedUser, artworkId: stri
     width: dims.width,
     height: dims.height,
     dimensionUnit: dims.dimensionUnit,
+    priceAmount: artwork.priceAmountMinor !== null && artwork.priceCurrency && isSupportedCurrency(artwork.priceCurrency)
+      ? formatMinorAmount(artwork.priceAmountMinor, artwork.priceCurrency as SupportedCurrency)
+      : "",
+    priceCurrency: artwork.priceCurrency && isSupportedCurrency(artwork.priceCurrency) ? artwork.priceCurrency : "",
+    priceType: artwork.priceType ?? "",
     status: artwork.status,
     images,
     certificate,
@@ -316,6 +334,9 @@ export async function saveDraftArtwork(user: AuthenticatedUser, formData: FormDa
     width: getString(formData, "width"),
     height: getString(formData, "height"),
     dimensionUnit: getString(formData, "dimensionUnit") || undefined,
+    priceAmount: getString(formData, "priceAmount"),
+    priceCurrency: getString(formData, "priceCurrency"),
+    priceType: getString(formData, "priceType") || undefined,
   };
   const parsed = saveDraftSchema.safeParse(raw);
   if (!parsed.success) throw new ArtworkRegistrationError("INVALID_INPUT", "Please check the artwork details.");
@@ -325,12 +346,13 @@ export async function saveDraftArtwork(user: AuthenticatedUser, formData: FormDa
   const medium = draftFieldOrPlaceholder(data.medium ?? "", "__DRAFT__");
   const creationDate = parseDraftCreationDate(data.creationDate ?? "");
   const dimensions = parseDraftDimensions(data.width ?? "", data.height ?? "", data.dimensionUnit ?? "cm");
+  const price = normalizeArtworkPriceInput(data);
 
   if (data.artworkId) {
     await getOwnedDraft(data.artworkId, profile.id);
     const updated = await prisma.artwork.update({
       where: { id: data.artworkId },
-      data: { title, medium, creationDate, dimensions },
+      data: { title, medium, creationDate, dimensions, priceAmountMinor: price.priceAmountMinor, priceCurrency: price.priceCurrency, priceType: price.priceType },
       select: { id: true },
     });
     return { artworkId: updated.id };
@@ -346,6 +368,9 @@ export async function saveDraftArtwork(user: AuthenticatedUser, formData: FormDa
       creationDate,
       dimensions,
       status: "DRAFT",
+      priceAmountMinor: price.priceAmountMinor,
+      priceCurrency: price.priceCurrency,
+      priceType: price.priceType,
     },
     select: { id: true },
   });
@@ -585,6 +610,10 @@ export async function submitArtworkForVerification(user: AuthenticatedUser, form
   const profile = await requireArtist(user);
   const artworkId = getString(formData, "artworkId");
   if (!artworkId) throw new ArtworkRegistrationError("INVALID_INPUT", "Artwork draft is required.");
+  const submissionConfirmed = getString(formData, "submissionConfirmed") === "true";
+  if (!submissionConfirmed) {
+    throw new ArtworkRegistrationError("INVALID_INPUT", "Please confirm the submission declaration before submitting.");
+  }
 
   const raw = {
     title: getString(formData, "title"),
@@ -593,12 +622,16 @@ export async function submitArtworkForVerification(user: AuthenticatedUser, form
     width: getString(formData, "width"),
     height: getString(formData, "height"),
     dimensionUnit: getString(formData, "dimensionUnit"),
+    priceAmount: getString(formData, "priceAmount"),
+    priceCurrency: getString(formData, "priceCurrency"),
+    priceType: getString(formData, "priceType") || undefined,
   };
   const parsed = artworkDetailsSchema.safeParse(raw);
   if (!parsed.success) throw new ArtworkRegistrationError("INVALID_INPUT", "Please complete all required artwork details before submitting.");
   const details = parsed.data;
   const creationDate = parseCreationDate(details.creationDate);
   const dimensions = normalizeDimensions(details.width, details.height, details.dimensionUnit);
+  const price = normalizeArtworkPriceInput(details);
 
   await assertCanSubmitFirstArtwork(user, profile.id);
 
@@ -619,6 +652,9 @@ export async function submitArtworkForVerification(user: AuthenticatedUser, form
         medium: details.medium,
         creationDate,
         dimensions,
+        priceAmountMinor: price.priceAmountMinor,
+        priceCurrency: price.priceCurrency,
+        priceType: price.priceType,
         status: "PENDING_VERIFICATION",
       },
       select: { id: true, title: true, status: true },

@@ -19,8 +19,10 @@ const mockTx = {
     deleteMany: vi.fn(),
   },
   certificate: {
+    findMany: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
+    deleteMany: vi.fn(),
   },
   ownershipRecord: {
     findFirst: vi.fn(),
@@ -46,6 +48,7 @@ const mockPrisma = {
   },
   certificate: {
     findFirst: vi.fn(),
+    findMany: vi.fn(),
     findUnique: vi.fn(),
   },
   $transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx)),
@@ -76,6 +79,7 @@ const {
   saveDraftArtwork,
   uploadArtworkImage,
   uploadArtworkCertificate,
+  replaceArtworkCertificate,
   submitArtworkForVerification,
 } = await import("@/modules/artworks/services/registration");
 
@@ -160,6 +164,7 @@ describe("artwork registration domain rules", () => {
     submitForm.set("width", "100");
     submitForm.set("height", "80");
     submitForm.set("dimensionUnit", "cm");
+    submitForm.set("submissionConfirmed", "true");
 
     await expect(submitArtworkForVerification(pendingArtist, submitForm)).rejects.toMatchObject({
       code: "IDENTITY_VERIFICATION_REQUIRED",
@@ -264,7 +269,8 @@ describe("artwork registration domain rules", () => {
     form.set("file", file);
 
     const res = await uploadArtworkImage(makeUser(), form);
-    expect(res).toEqual({ imageId: "img-new", artworkId: "artwork-1" });
+    expect(res).toMatchObject({ imageId: "img-new", artworkId: "artwork-1", hasPendingDuplicateFlag: true, sizeBytes: bytes.byteLength });
+    expect(typeof res.previewUrl).toBe("string");
 
     expect(mockTx.artworkImage.create).toHaveBeenCalledWith({
       data: {
@@ -273,7 +279,7 @@ describe("artwork registration domain rules", () => {
         cryptoHash: expectedCrypto,
         perceptualHash: expectedPerceptual,
       },
-      select: { id: true },
+      select: { id: true, uploadedAt: true },
     });
 
     expect(mockTx.duplicateFlag.create).toHaveBeenCalledWith({
@@ -332,14 +338,15 @@ describe("artwork registration domain rules", () => {
     form.set("file", pdf);
 
     const res = await uploadArtworkCertificate(makeUser(), form);
-    expect(res).toEqual({ certificateId: "cert-1", artworkId: "artwork-1" });
+    expect(res).toMatchObject({ certificateId: "cert-1", artworkId: "artwork-1", sizeBytes: 8 });
+    expect(typeof res.previewUrl).toBe("string");
     expect(mockTx.certificate.create).toHaveBeenCalledWith({
       data: {
         artworkId: "artwork-1",
         storageKey: "artworks/artwork-1/certificates/cert-obj-1",
         fileHash: expectedHash,
       },
-      select: { id: true },
+      select: { id: true, uploadedAt: true },
     });
   });
 
@@ -360,6 +367,7 @@ describe("artwork registration domain rules", () => {
     form.set("width", "120");
     form.set("height", "100");
     form.set("dimensionUnit", "cm");
+    form.set("submissionConfirmed", "true");
 
     await expect(submitArtworkForVerification(makeUser(), form)).rejects.toMatchObject({
       code: "IMAGE_REQUIRED",
@@ -390,6 +398,7 @@ describe("artwork registration domain rules", () => {
     form.set("width", "120");
     form.set("height", "100");
     form.set("dimensionUnit", "cm");
+    form.set("submissionConfirmed", "true");
 
     const res = await submitArtworkForVerification(makeUser(), form);
     expect(res.status).toBe("PENDING_VERIFICATION");
@@ -409,5 +418,90 @@ describe("artwork registration domain rules", () => {
         ipAddress: "127.0.0.1",
       },
     });
+  });
+
+  it("requires declaration confirmation before submission", async () => {
+    mockPrisma.artwork.count.mockResolvedValue(1);
+    mockTx.artwork.findUnique.mockResolvedValue({ id: "artwork-1", artistProfileId: "artist-profile-1", status: "DRAFT", _count: { images: 1 } });
+    const form = new FormData();
+    form.set("artworkId", "artwork-1");
+    form.set("title", "Indigo Market");
+    form.set("medium", "Oil on linen");
+    form.set("creationDate", "2024-06-15");
+    form.set("width", "120");
+    form.set("height", "100");
+    form.set("dimensionUnit", "cm");
+    await expect(submitArtworkForVerification(makeUser(), form)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect(mockTx.artwork.update).not.toHaveBeenCalled();
+  });
+
+  it("replaces an existing certificate atomically and deletes old object after commit", async () => {
+    mockPrisma.artwork.findUnique.mockResolvedValue({
+      id: "artwork-1",
+      artistProfileId: "artist-profile-1",
+      status: "DRAFT",
+      title: "__DRAFT__",
+      medium: "__DRAFT__",
+      dimensions: "0 × 0 cm",
+      creationDate: new Date("1970-01-01"),
+    });
+    mockStorePrivateBytes.mockResolvedValue({
+      storageKey: "artworks/artwork-1/certificates/cert-new",
+      sizeBytes: 8,
+      sha256Hex: "new-hash",
+    });
+    mockTx.certificate.findMany.mockResolvedValue([
+      { id: "cert-old", storageKey: "artworks/artwork-1/certificates/cert-old" },
+    ]);
+    mockTx.certificate.create.mockResolvedValue({ id: "cert-new", uploadedAt: new Date("2026-01-01") });
+
+    const form = new FormData();
+    form.set("artworkId", "artwork-1");
+    form.set("file", makePdfFile());
+
+    const res = await replaceArtworkCertificate(makeUser(), form);
+    expect(res.certificateId).toBe("cert-new");
+    expect(mockTx.certificate.deleteMany).toHaveBeenCalledWith({ where: { artworkId: "artwork-1" } });
+    expect(mockDeletePrivateBytes).toHaveBeenCalledWith("artworks/artwork-1/certificates/cert-old");
+  });
+
+  it("persists optional pricing in integer minor units on submission", async () => {
+    mockPrisma.artwork.count.mockResolvedValue(1);
+    mockTx.artwork.findUnique.mockResolvedValue({
+      id: "artwork-1",
+      artistProfileId: "artist-profile-1",
+      status: "DRAFT",
+      _count: { images: 1 },
+    });
+    mockTx.artwork.update.mockResolvedValue({
+      id: "artwork-1",
+      title: "Priced Artwork",
+      status: "PENDING_VERIFICATION",
+    });
+    mockTx.ownershipRecord.findFirst.mockResolvedValue({ id: "own-1" });
+
+    const form = new FormData();
+    form.set("artworkId", "artwork-1");
+    form.set("title", "Priced Artwork");
+    form.set("medium", "Oil on linen");
+    form.set("creationDate", "2024-06-15");
+    form.set("width", "120");
+    form.set("height", "100");
+    form.set("dimensionUnit", "cm");
+    form.set("priceType", "ASKING_PRICE");
+    form.set("priceCurrency", "NGN");
+    form.set("priceAmount", "250000.50");
+    form.set("submissionConfirmed", "true");
+
+    await submitArtworkForVerification(makeUser(), form);
+    expect(mockTx.artwork.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          priceAmountMinor: 25000050,
+          priceCurrency: "NGN",
+          priceType: "ASKING_PRICE",
+        }),
+      })
+    );
   });
 });

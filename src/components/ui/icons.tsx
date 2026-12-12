@@ -173,3 +173,13 @@ export function SidebarCollapseIcon(props: IconProps) {
     </Base>
   );
 }
+
+export function UploadIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M12 16V4" />
+      <path d="m7 9 5-5 5 5" />
+      <path d="M4 20h16" />
+    </Base>
+  );
+}

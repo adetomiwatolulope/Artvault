@@ -8,6 +8,11 @@ import {
   submitArtworkAction,
   type RegistrationActionState,
 } from "@/modules/artworks/actions/registration-actions";
+import {
+  SUPPORTED_CURRENCIES,
+  isSupportedCurrency,
+  parseMajorAmountToMinor,
+} from "@/lib/constants/currencies";
 
 type DraftImage = {
   id: string;
@@ -34,6 +39,9 @@ type Draft = {
   width: string;
   height: string;
   dimensionUnit: "cm" | "in";
+  priceAmount: string;
+  priceCurrency: string;
+  priceType: "" | "ASKING_PRICE" | "ESTIMATED_VALUE" | "NOT_FOR_SALE";
   status: "DRAFT";
   images: DraftImage[];
   certificate: DraftCertificate | null;
@@ -129,6 +137,19 @@ function validateClientImage(file: File): string | null {
   return null;
 }
 
+function formatPriceDisplay(
+  priceType: "" | "ASKING_PRICE" | "ESTIMATED_VALUE" | "NOT_FOR_SALE",
+  priceCurrency: string,
+  priceAmount: string
+): string {
+  if (priceType === "NOT_FOR_SALE") return "Not for sale";
+  if ((priceType === "ASKING_PRICE" || priceType === "ESTIMATED_VALUE") && priceAmount.trim()) {
+    const label = priceType === "ASKING_PRICE" ? "Asking price" : "Estimated value";
+    return `${label}: ${priceCurrency} ${priceAmount.trim()}`;
+  }
+  return "Not disclosed";
+}
+
 function validateClientCert(file: File): string | null {
   if (file.size === 0) return "Selected document is empty.";
   if (file.size > MAX_UPLOAD_BYTES) return "Document exceeds the 10 MB maximum file size.";
@@ -193,6 +214,9 @@ export function RegisterArtworkWizard(props: Props) {
   const [width, setWidth] = useState(props.draft?.width ?? "");
   const [height, setHeight] = useState(props.draft?.height ?? "");
   const [dimensionUnit, setDimensionUnit] = useState<"cm" | "in">(props.draft?.dimensionUnit ?? "cm");
+  const [priceAmount, setPriceAmount] = useState(props.draft?.priceAmount ?? "");
+  const [priceCurrency, setPriceCurrency] = useState(props.draft?.priceCurrency ?? "NGN");
+  const [priceType, setPriceType] = useState<"" | "ASKING_PRICE" | "ESTIMATED_VALUE" | "NOT_FOR_SALE">(props.draft?.priceType ?? "");
 
   const [images, setImages] = useState<DraftImage[]>(props.draft?.images ?? []);
   const [certificate, setCertificate] = useState<DraftCertificate | null>(props.draft?.certificate ?? null);
@@ -212,12 +236,15 @@ export function RegisterArtworkWizard(props: Props) {
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [submissionConfirmed, setSubmissionConfirmed] = useState(false);
 
   const advanceAfterSaveRef = useRef(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const certInputRef = useRef<HTMLInputElement>(null);
   const certReplaceModeRef = useRef(false);
-  const initialRef = useRef(JSON.stringify({ title, medium, creationDate, width, height, dimensionUnit }));
+  const initialRef = useRef(
+    JSON.stringify({ title, medium, creationDate, width, height, dimensionUnit, priceAmount, priceCurrency, priceType })
+  );
 
   const [saveState, saveDraft, savePending] = useActionState<RegistrationActionState, FormData>(saveDraftAction, { ok: false });
   const [submitState, submitArtwork, submitPending] = useActionState<RegistrationActionState, FormData>(submitArtworkAction, { ok: false });
@@ -242,7 +269,7 @@ export function RegisterArtworkWizard(props: Props) {
     if (saveState.ok && saveState.artworkId) {
       setArtworkId(saveState.artworkId);
       setDirty(false);
-      initialRef.current = JSON.stringify({ title, medium, creationDate, width, height, dimensionUnit });
+      initialRef.current = JSON.stringify({ title, medium, creationDate, width, height, dimensionUnit, priceAmount, priceCurrency, priceType });
       const targetStep: Step = advanceAfterSaveRef.current ? 2 : step;
       syncUrlState(saveState.artworkId, targetStep);
       if (advanceAfterSaveRef.current) {
@@ -283,9 +310,19 @@ export function RegisterArtworkWizard(props: Props) {
   const registrationBlocked = blockedFirst;
 
   function markDirty(
-    next: Partial<{ title: string; medium: string; creationDate: string; width: string; height: string; dimensionUnit: "cm" | "in" }>
+    next: Partial<{
+      title: string;
+      medium: string;
+      creationDate: string;
+      width: string;
+      height: string;
+      dimensionUnit: "cm" | "in";
+      priceAmount: string;
+      priceCurrency: string;
+      priceType: "" | "ASKING_PRICE" | "ESTIMATED_VALUE" | "NOT_FOR_SALE";
+    }>
   ) {
-    const snapshot = { title, medium, creationDate, width, height, dimensionUnit, ...next };
+    const snapshot = { title, medium, creationDate, width, height, dimensionUnit, priceAmount, priceCurrency, priceType, ...next };
     setDirty(JSON.stringify(snapshot) !== initialRef.current);
   }
 
@@ -575,7 +612,7 @@ export function RegisterArtworkWizard(props: Props) {
       : step === 3
         ? {
             eyebrow: "ARTWORK REGISTRATION",
-            title: "Review & submit",
+            title: "Review & Submit",
             subtitle:
               "Confirm your artwork metadata, uploaded images, and optional supporting documentation before submitting for human review.",
             privacyNote: "Core artwork details become immutable after verification.",
@@ -791,6 +828,89 @@ export function RegisterArtworkWizard(props: Props) {
                   </div>
                   <p className="av-help">
                     Stored as normalized physical dimensions (width × height {dimensionUnit}).
+                  </p>
+                </div>
+
+                <div className="av-reg-dim-group">
+                  <div>
+                    <h3 className="av-reg-review-title">Artwork pricing</h3>
+                    <p className="av-help" style={{ marginTop: 4 }}>
+                      Add the asking price or estimated value of your artwork. This information helps document the value associated with your artwork.
+                    </p>
+                  </div>
+
+                  <div className="av-reg-grid-2">
+                    <div className="av-field">
+                      <label className="av-label" htmlFor="priceAmount">
+                        Artwork price <span className="av-reg-optional" style={{ marginLeft: 6 }}>OPTIONAL</span>
+                      </label>
+                      <input
+                        id="priceAmount"
+                        name="priceAmount"
+                        className="av-input"
+                        inputMode="decimal"
+                        maxLength={30}
+                        placeholder="Enter artwork price"
+                        value={priceAmount}
+                        disabled={priceType === "NOT_FOR_SALE"}
+                        onChange={(e) => {
+                          setPriceAmount(e.target.value);
+                          markDirty({ priceAmount: e.target.value });
+                        }}
+                      />
+                    </div>
+                    <div className="av-field">
+                      <label className="av-label" htmlFor="priceCurrency">
+                        Currency
+                      </label>
+                      <select
+                        id="priceCurrency"
+                        name="priceCurrency"
+                        className="av-select"
+                        value={priceCurrency}
+                        onChange={(e) => {
+                          setPriceCurrency(e.target.value);
+                          markDirty({ priceCurrency: e.target.value });
+                        }}
+                      >
+                        {SUPPORTED_CURRENCIES.map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="av-field">
+                    <label className="av-label" htmlFor="priceType">
+                      Price type
+                    </label>
+                    <select
+                      id="priceType"
+                      name="priceType"
+                      className="av-select"
+                      value={priceType}
+                      onChange={(e) => {
+                        const nextType = e.target.value as "" | "ASKING_PRICE" | "ESTIMATED_VALUE" | "NOT_FOR_SALE";
+                        setPriceType(nextType);
+                        if (nextType === "" || nextType === "NOT_FOR_SALE") {
+                          setPriceAmount("");
+                          markDirty({ priceType: nextType, priceAmount: "" });
+                        } else {
+                          markDirty({ priceType: nextType });
+                        }
+                      }}
+                    >
+                      <option value="">Not specified</option>
+                      <option value="ASKING_PRICE">Asking Price</option>
+                      <option value="ESTIMATED_VALUE">Estimated Value</option>
+                      <option value="NOT_FOR_SALE">Not For Sale</option>
+                    </select>
+                  </div>
+
+                  <p className="av-help">
+                    Pricing is optional and can be left blank if you do not wish to disclose a value.
                   </p>
                 </div>
 
@@ -1267,6 +1387,9 @@ export function RegisterArtworkWizard(props: Props) {
                       <input type="hidden" name="width" value={width} />
                       <input type="hidden" name="height" value={height} />
                       <input type="hidden" name="dimensionUnit" value={dimensionUnit} />
+                    <input type="hidden" name="priceType" value={priceType} />
+                    <input type="hidden" name="priceCurrency" value={priceType === "ASKING_PRICE" || priceType === "ESTIMATED_VALUE" ? priceCurrency : ""} />
+                    <input type="hidden" name="priceAmount" value={priceType === "ASKING_PRICE" || priceType === "ESTIMATED_VALUE" ? priceAmount : ""} />
                       <button
                         type="submit"
                         className="av-btn av-btn-secondary"
@@ -1295,7 +1418,7 @@ export function RegisterArtworkWizard(props: Props) {
           {step === 3 ? (
             <section className="av-card av-reg-card">
               <div className="av-reg-card-head">
-                <h2 className="av-reg-card-title">Review and submit</h2>
+                <h2 className="av-reg-card-title">Review & submit</h2>
                 <p className="av-reg-card-sub">
                   Confirm that all artwork metadata and uploaded files are accurate before submitting for verification.
                 </p>
@@ -1306,7 +1429,7 @@ export function RegisterArtworkWizard(props: Props) {
                   <div className="av-reg-review-section-head">
                     <h3 className="av-reg-review-title">Artwork details</h3>
                     <button type="button" className="av-link-btn" onClick={() => goToStep(1)}>
-                      Edit details
+                      Edit Details
                     </button>
                   </div>
                   <dl className="av-reg-review-dl">
@@ -1327,8 +1450,12 @@ export function RegisterArtworkWizard(props: Props) {
                       <dd>{width && height ? `${width.trim()} × ${height.trim()} ${dimensionUnit}` : "—"}</dd>
                     </div>
                     <div>
-                      <dt>Registering owner</dt>
+                      <dt>Current owner</dt>
                       <dd>{props.artistName}</dd>
+                    </div>
+                    <div>
+                      <dt>Price</dt>
+                      <dd>{formatPriceDisplay(priceType, priceCurrency, priceAmount)}</dd>
                     </div>
                   </dl>
                 </div>
@@ -1337,7 +1464,7 @@ export function RegisterArtworkWizard(props: Props) {
                   <div className="av-reg-review-section-head">
                     <h3 className="av-reg-review-title">Artwork images</h3>
                     <button type="button" className="av-link-btn" onClick={() => goToStep(2)}>
-                      Edit images
+                      Edit Images
                     </button>
                   </div>
                   {images.length === 0 ? (
@@ -1366,17 +1493,26 @@ export function RegisterArtworkWizard(props: Props) {
 
                 <div className="av-reg-review-section">
                   <div className="av-reg-review-section-head">
-                    <h3 className="av-reg-review-title">Certificate of authenticity</h3>
+                    <h3 className="av-reg-review-title">Certificate / Supporting Evidence</h3>
                     <button type="button" className="av-link-btn" onClick={() => goToStep(2)}>
-                      Edit certificate
+                      Edit Evidence
                     </button>
                   </div>
                   {certificate ? (
                     <>
-                      <p className="av-reg-review-text">
-                        {clientFileNames[certificate.id] ?? certificate.originalName}{" "}
-                        <span className="av-reg-review-muted">({formatBytes(certificate.sizeBytes)} · uploaded and hashed)</span>
-                      </p>
+                      <div className="av-reg-file-row av-reg-file-row-static">
+                        <div className="av-reg-file-thumb" aria-hidden="true">
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <path d="M14 2v6h6" />
+                          </svg>
+                        </div>
+                        <div className="av-reg-file-meta">
+                          <p className="av-reg-file-name">{clientFileNames[certificate.id] ?? certificate.originalName}</p>
+                          <p className="av-reg-file-sub">{formatBytes(certificate.sizeBytes)} • Uploaded &amp; hashed for integrity</p>
+                        </div>
+                        <span className="av-reg-uploaded-pill">Uploaded</span>
+                      </div>
                       <div className="av-reg-disclosure" role="note" style={{ marginTop: 12, marginBottom: 0 }}>
                         <p className="av-reg-disclosure-title">Important: Certificate verification</p>
                         <p className="av-reg-disclosure-text">
@@ -1385,11 +1521,18 @@ export function RegisterArtworkWizard(props: Props) {
                       </div>
                     </>
                   ) : (
-                    <p className="av-reg-review-muted">No certificate provided — this is optional.</p>
+                    <div>
+                      <p className="av-reg-review-muted">No certificate uploaded.</p>
+                      <div className="av-reg-disclosure" role="note" style={{ marginTop: 12, marginBottom: 0 }}>
+                        <p className="av-reg-disclosure-title">Important: Certificate verification</p>
+                        <p className="av-reg-disclosure-text">
+                          ArtVault securely stores and hashes uploaded certificates, but does not verify whether the organization that issued a certificate is legitimate.
+                        </p>
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
-
               <div className="av-reg-notice" role="note">
                 <p className="av-reg-notice-title">Important registration notice</p>
                 <p className="av-reg-notice-text">
@@ -1397,6 +1540,28 @@ export function RegisterArtworkWizard(props: Props) {
                 </p>
               </div>
 
+              <div className="av-reg-declaration" aria-labelledby="submission-declaration-label">
+                <p id="submission-declaration-label" className="av-reg-notice-title">Submission declaration</p>
+                <label className="av-reg-declaration-label">
+                  <input
+                    type="checkbox"
+                    checked={submissionConfirmed}
+                    onChange={(e) => setSubmissionConfirmed(e.target.checked)}
+                  />
+                  <span>I confirm that the information and supporting materials submitted for this artwork are accurate to the best of my knowledge and that I am authorized to submit this registration.</span>
+                </label>
+                <p className="av-help" style={{ marginTop: 8 }}>You must confirm this declaration before submitting.</p>
+              </div>
+
+              {saveState.message ? (
+                <p
+                  className={`av-reg-feedback ${saveState.ok ? "av-reg-feedback-ok" : "av-reg-feedback-err"}`}
+                  style={{ marginTop: 16 }}
+                  role="status"
+                >
+                  {saveState.message}
+                </p>
+              ) : null}
               {submitState.message && !submitState.ok ? (
                 <p className="av-reg-feedback av-reg-feedback-err" style={{ marginTop: 16 }} role="alert">
                   {submitState.message}
@@ -1424,6 +1589,9 @@ export function RegisterArtworkWizard(props: Props) {
                     <input type="hidden" name="width" value={width} />
                     <input type="hidden" name="height" value={height} />
                     <input type="hidden" name="dimensionUnit" value={dimensionUnit} />
+                    <input type="hidden" name="priceType" value={priceType} />
+                    <input type="hidden" name="priceCurrency" value={priceType === "ASKING_PRICE" || priceType === "ESTIMATED_VALUE" ? priceCurrency : ""} />
+                    <input type="hidden" name="priceAmount" value={priceType === "ASKING_PRICE" || priceType === "ESTIMATED_VALUE" ? priceAmount : ""} />
                     <button
                       type="submit"
                       className="av-btn av-btn-secondary"
@@ -1444,12 +1612,16 @@ export function RegisterArtworkWizard(props: Props) {
                     <input type="hidden" name="width" value={width} />
                     <input type="hidden" name="height" value={height} />
                     <input type="hidden" name="dimensionUnit" value={dimensionUnit} />
+                    <input type="hidden" name="priceType" value={priceType} />
+                    <input type="hidden" name="priceCurrency" value={priceType === "ASKING_PRICE" || priceType === "ESTIMATED_VALUE" ? priceCurrency : ""} />
+                    <input type="hidden" name="priceAmount" value={priceType === "ASKING_PRICE" || priceType === "ESTIMATED_VALUE" ? priceAmount : ""} />
+                    <input type="hidden" name="submissionConfirmed" value={submissionConfirmed ? "true" : ""} />
                     <button
                       type="submit"
                       className="av-btn av-btn-primary"
-                      disabled={submitPending || registrationBlocked || !detailsValid || !hasImage || !artworkId}
+                      disabled={submitPending || registrationBlocked || !detailsValid || !hasImage || !artworkId || !submissionConfirmed || isAnyUploadInProgress}
                     >
-                      {submitPending ? "Submitting..." : "Submit for Verification"}
+                      {submitPending ? "Submitting..." : "Submit Artwork for Review"}
                     </button>
                   </form>
                 </div>
@@ -1479,10 +1651,10 @@ export function RegisterArtworkWizard(props: Props) {
                 <dt>Artwork title</dt>
                 <dd>{title.trim() || "Untitled draft"}</dd>
               </div>
-              <div>
-                <dt>Registering artist</dt>
-                <dd>{props.artistName}</dd>
-              </div>
+                    <div>
+                      <dt>Current owner</dt>
+                      <dd>{props.artistName}</dd>
+                    </div>
               <div>
                 <dt>Identity verification</dt>
                 <dd>{verificationLabel}</dd>

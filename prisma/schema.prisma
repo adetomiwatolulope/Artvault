@@ -61,6 +61,12 @@ enum PaymentStatus {
   FAILED
 }
 
+enum ArtworkPriceType {
+  ASKING_PRICE
+  ESTIMATED_VALUE
+  NOT_FOR_SALE
+}
+
 enum NotificationChannel {
   EMAIL
   IN_APP
@@ -168,6 +174,10 @@ model Artwork {
   creationDate          DateTime
   status                ArtworkStatus        @default(DRAFT)
   createdAt             DateTime             @default(now())
+  // Optional pricing metadata (integer minor units; no floats). Null = not disclosed.
+  priceAmountMinor      Int?
+  priceCurrency         String?
+  priceType             ArtworkPriceType?
 
   images           ArtworkImage[]
   certificates     Certificate[]
@@ -246,6 +256,8 @@ model TransferRequest {
   confirmedAt   DateTime?
 
   @@index([artworkId, status])
+  @@index([initiatorId])
+  @@index([newOwnerEmail])
 }
 
 model DuplicateFlag {
