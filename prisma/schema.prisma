@@ -61,6 +61,12 @@ enum PaymentStatus {
   FAILED
 }
 
+enum RegistrationRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
 enum ArtworkPriceType {
   ASKING_PRICE
   ESTIMATED_VALUE
@@ -94,6 +100,7 @@ model User {
   subscription            Subscription?
   sessions                Session[]
   emailVerificationTokens EmailVerificationToken[]
+  disputesOpened          DisputeCase[]            @relation("DisputeOpenedBy")
 
   @@index([role])
 }
@@ -127,22 +134,25 @@ model GalleryProfile {
 // A GALLERY submits this; it becomes an Artwork only after the linked
 // ConsentGrant is accepted.
 model RegistrationRequest {
-  id                   String         @id @default(uuid())
+  id                   String                    @id @default(uuid())
   galleryProfileId     String
-  galleryProfile       GalleryProfile @relation(fields: [galleryProfileId], references: [id])
+  galleryProfile       GalleryProfile            @relation(fields: [galleryProfileId], references: [id])
   artistProfileId      String
-  artistProfile        ArtistProfile  @relation(fields: [artistProfileId], references: [id])
+  artistProfile        ArtistProfile             @relation(fields: [artistProfileId], references: [id])
   proposedTitle        String
   proposedMedium       String
   proposedDimensions   String
   proposedCreationDate DateTime
-  createdAt            DateTime       @default(now())
+  status               RegistrationRequestStatus @default(PENDING)
+  respondedAt          DateTime?
+  createdAt            DateTime                  @default(now())
 
   consentGrant     ConsentGrant?
   resultingArtwork Artwork?
 
   @@index([galleryProfileId])
   @@index([artistProfileId])
+  @@index([status])
 }
 
 model ConsentGrant {
@@ -285,6 +295,10 @@ model DisputeCase {
   id           String        @id @default(uuid())
   artworkId    String
   artwork      Artwork       @relation(fields: [artworkId], references: [id])
+  openedById   String
+  openedBy     User          @relation("DisputeOpenedBy", fields: [openedById], references: [id])
+  reason       String
+  priority     Boolean       @default(false)
   status       DisputeStatus @default(OPEN)
   resolution   String?
   resolvedById String?
@@ -292,7 +306,8 @@ model DisputeCase {
   resolvedAt   DateTime?
 
   @@index([artworkId])
-  @@index([status])
+  @@index([openedById])
+  @@index([status, priority])
 }
 
 model Subscription {

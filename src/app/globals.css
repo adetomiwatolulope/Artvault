@@ -1294,3 +1294,29 @@ svg {
 @media (max-width: 1100px) {
   .av-artwork-detail-grid { grid-template-columns: 1fr; }
 }
+
+/* Consent requests */
+.av-consent-page { display: flex; flex-direction: column; gap: 24px; }
+.av-consent-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.av-consent-stat { padding: 18px 20px; }
+.av-consent-stat .av-overview-eyebrow { margin: 0 0 6px; }
+.av-consent-stat-value { margin: 0; font-size: 28px; line-height: 36px; font-weight: 500; color: var(--av-primitives-neutral-colors-neutral-10, #1a1a1a); }
+.av-consent-notice { padding: 20px 24px; max-width: 900px; }
+.av-consent-notice strong { display: block; margin-bottom: 8px; font-size: 15px; color: var(--av-primitives-neutral-colors-neutral-10, #1a1a1a); }
+.av-consent-notice p { margin: 0; font-size: 14px; line-height: 21px; color: var(--av-primitives-neutral-colors-neutral-40, #666666); }
+.av-consent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.av-consent-row { padding: 20px 24px; display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.av-consent-row-main { flex: 1 1 420px; min-width: 0; }
+.av-consent-row-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.av-consent-row-head .av-section-title { margin: 0; }
+.av-consent-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 20px; margin: 14px 0 8px; }
+.av-consent-meta dt { margin: 0 0 2px; font-size: 11px; line-height: 16px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--av-primitives-neutral-colors-neutral-40, #666666); }
+.av-consent-meta dd { margin: 0; font-size: 14px; line-height: 21px; color: var(--av-primitives-neutral-colors-neutral-20, #333333); overflow-wrap: anywhere; }
+.av-consent-row-actions { flex: 0 0 auto; }
+.av-consent-actions { display: flex; flex-direction: column; gap: 8px; align-items: stretch; min-width: 180px; }
+.av-consent-actions .av-error, .av-consent-actions .av-confirmed-note-text { margin: 0; }
+@media (max-width: 720px) {
+  .av-consent-summary { grid-template-columns: 1fr; }
+  .av-consent-row { padding: 18px; }
+  .av-consent-row-actions, .av-consent-actions { width: 100%; }
+}
