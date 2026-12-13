@@ -10,6 +10,9 @@ export type NotificationPayload = {
   title: string;
   body: string;
   transferId?: string;
+  artworkId?: string;
+  href?: string;
+  actionLabel?: string;
 };
 
 export function serializeNotificationPayload(payload: NotificationPayload): string {

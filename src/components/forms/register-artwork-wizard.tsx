@@ -8,11 +8,7 @@ import {
   submitArtworkAction,
   type RegistrationActionState,
 } from "@/modules/artworks/actions/registration-actions";
-import {
-  SUPPORTED_CURRENCIES,
-  isSupportedCurrency,
-  parseMajorAmountToMinor,
-} from "@/lib/constants/currencies";
+import { SUPPORTED_CURRENCIES } from "@/lib/constants/currencies";
 
 type DraftImage = {
   id: string;
@@ -334,11 +330,6 @@ export function RegisterArtworkWizard(props: Props) {
 
   function handleStep1Continue(e: React.MouseEvent<HTMLButtonElement>) {
     setLocalError(null);
-    if (!detailsValid) {
-      e.preventDefault();
-      setLocalError("Complete all required artwork details before continuing.");
-      return;
-    }
     if (artworkId && !dirty) {
       e.preventDefault();
       goToStep(2);
@@ -351,15 +342,6 @@ export function RegisterArtworkWizard(props: Props) {
     setLocalError(null);
     if (isAnyUploadInProgress) {
       setLocalError("Wait for active file uploads to complete before continuing.");
-      return;
-    }
-    if (!hasImage) {
-      setLocalError("Upload at least one artwork image to continue.");
-      return;
-    }
-    if (!detailsValid) {
-      setLocalError("Artwork details are incomplete. Return to Step 1.");
-      goToStep(1);
       return;
     }
     goToStep(3);
@@ -933,6 +915,7 @@ export function RegisterArtworkWizard(props: Props) {
                     <button
                       type="submit"
                       className="av-btn av-btn-secondary"
+                      formNoValidate
                       disabled={savePending || registrationBlocked}
                       onClick={() => {
                         advanceAfterSaveRef.current = false;
@@ -945,7 +928,8 @@ export function RegisterArtworkWizard(props: Props) {
                     <button
                       type="submit"
                       className="av-btn av-btn-primary"
-                      disabled={savePending || !detailsValid || registrationBlocked}
+                      formNoValidate
+                      disabled={savePending || registrationBlocked}
                       onClick={handleStep1Continue}
                     >
                       {savePending && advanceAfterSaveRef.current ? "Saving..." : "Continue"}
@@ -1404,7 +1388,7 @@ export function RegisterArtworkWizard(props: Props) {
                     <button
                       type="button"
                       className="av-btn av-btn-primary"
-                      disabled={isAnyUploadInProgress || registrationBlocked || !detailsValid}
+                      disabled={isAnyUploadInProgress || registrationBlocked}
                       onClick={goToReview}
                     >
                       {isAnyUploadInProgress ? "Uploading..." : "Continue"}
@@ -1619,7 +1603,7 @@ export function RegisterArtworkWizard(props: Props) {
                     <button
                       type="submit"
                       className="av-btn av-btn-primary"
-                      disabled={submitPending || registrationBlocked || !detailsValid || !hasImage || !artworkId || !submissionConfirmed || isAnyUploadInProgress}
+                      disabled={submitPending || registrationBlocked || !submissionConfirmed}
                     >
                       {submitPending ? "Submitting..." : "Submit Artwork for Review"}
                     </button>

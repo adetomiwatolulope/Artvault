@@ -14,6 +14,7 @@ export type NotificationView = {
   createdAt: Date;
   sentAt: Date | null;
   actionHref: string | null;
+  actionLabel: string | null;
 };
 
 export type NotificationQuery = {
@@ -66,7 +67,8 @@ export async function getNotifications(user: AuthenticatedUser, query: Notificat
         channel: n.channel,
         createdAt: n.createdAt,
         sentAt: n.sentAt,
-        actionHref: payload.transferId ? `/transfers/${payload.transferId}` : null,
+        actionHref: payload.href ?? (payload.transferId ? `/transfers/${payload.transferId}` : null),
+        actionLabel: payload.actionLabel ?? (payload.transferId ? "View transfer" : null),
       };
     }
     return {
@@ -78,6 +80,7 @@ export async function getNotifications(user: AuthenticatedUser, query: Notificat
       createdAt: n.createdAt,
       sentAt: n.sentAt,
       actionHref: null,
+      actionLabel: null,
     };
   });
 

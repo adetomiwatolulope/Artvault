@@ -25,6 +25,7 @@ export type NavItem = {
 export const DASHBOARD_NAV: NavItem[] = [
   { href: "/dashboard", label: "Overview", icon: OverviewIcon, phase: 1, roles: "ALL_AUTHENTICATED", description: "Account activity summary" },
   { href: "/collections", label: "Collections", icon: CollectionsIcon, phase: 1, roles: ["ARTIST", "GALLERY", "COLLECTOR", "PLATFORM_REVIEWER"], description: "Your registered artwork records" },
+  { href: "/review", label: "Verification Queue", icon: VerifyProvenanceIcon, phase: 1, roles: ["PLATFORM_REVIEWER"], description: "Review submitted artwork verification" },
   { href: "/register-artwork", label: "Register Artwork", icon: RegisterArtworkIcon, phase: 1, roles: ["ARTIST"], description: "Register your own physical artwork" },
   { href: "/transfers", label: "Transfers", icon: TransfersIcon, phase: 1, roles: ["ARTIST", "COLLECTOR"], description: "Ownership transfer requests" },
   { href: "/verify-provenance", label: "Verify Provenance", icon: VerifyProvenanceIcon, phase: 1, roles: ["ARTIST", "GALLERY", "COLLECTOR", "PLATFORM_REVIEWER"], description: "Inspect artwork provenance history" },

@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getServerAuthUser } from "@/lib/auth/session";
 import { getNotifications, type NotificationView } from "@/modules/notifications/services/notifications";
-import { NotificationsIcon, TransfersIcon, DisputesIcon, ArrowRightIcon } from "@/components/ui/icons";
+import { NotificationsIcon, TransfersIcon, DisputesIcon, VerifyProvenanceIcon, ArrowRightIcon } from "@/components/ui/icons";
 
 type SearchParams = { channel?: string; page?: string };
 
@@ -37,6 +37,7 @@ function groupLabel(date: Date): string {
 
 function eventIcon(key: string | null) {
   if (key && key.startsWith("dispute-")) return <DisputesIcon width={18} height={18} />;
+  if (key && key.startsWith("verification-")) return <VerifyProvenanceIcon width={18} height={18} />;
   return <TransfersIcon width={18} height={18} />;
 }
 
@@ -53,7 +54,7 @@ function NotificationItem({ item }: { item: NotificationView }) {
         <div className="av-notification-foot">
           <p className="av-notification-time">{new Date(item.createdAt).toLocaleString()}</p>
           {item.actionHref ? (
-            <Link className="av-inline-link" href={item.actionHref}>View transfer <ArrowRightIcon width={14} height={14} /></Link>
+            <Link className="av-inline-link" href={item.actionHref}>{item.actionLabel ?? "View"} <ArrowRightIcon width={14} height={14} /></Link>
           ) : null}
         </div>
       </div>
