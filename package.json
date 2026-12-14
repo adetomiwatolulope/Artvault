@@ -13,10 +13,12 @@
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:migrate:status": "prisma migrate status",
     "db:seed": "node prisma/seed.mjs",
     "prisma:seed": "prisma db seed",
-    "dev:verification": "node scripts/set-verification-status.mjs"
+    "dev:verification": "node scripts/set-verification-status.mjs",
+    "postinstall": "prisma generate"
   },
   "prisma": {
     "seed": "node prisma/seed.mjs"
