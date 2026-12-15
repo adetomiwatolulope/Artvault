@@ -7,7 +7,11 @@ export type PrivateFileKind = "image" | "certificate";
 const DEFAULT_TTL_SECONDS = 120;
 
 function getSigningSecret(): string {
-  return process.env.AUTH_SECRET ?? "dev-only-auth-secret";
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) {
+    throw new Error("AUTH_SECRET is not set");
+  }
+  return secret;
 }
 
 function buildPayload(params: {

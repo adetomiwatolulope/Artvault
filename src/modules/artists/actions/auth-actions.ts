@@ -43,7 +43,10 @@ const signupActionSchema = z.object({
 const idempotencyKeySchema = z.string().uuid();
 
 function signupRequestHash(data: { email: string; password: string; role: string; fullName?: string; galleryName?: string }) {
-  const secret = process.env.AUTH_SECRET ?? "dev-only-auth-secret";
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) {
+    throw new Error("AUTH_SECRET is not set");
+  }
   const payload = JSON.stringify({
     email: data.email.toLowerCase().trim(),
     role: data.role,

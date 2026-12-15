@@ -1,52 +1,97 @@
 # ArtVault
 
-Phase 1 scaffold (Core Registration & Ownership) using Next.js App Router, TypeScript, PostgreSQL, and Prisma.
+ArtVault is a digital artwork registration, ownership verification, and provenance management platform. It gives physical artworks a verifiable digital identity, lets artists register work with supporting images/certificates, and maintains a timestamped ownership/provenance history for buyers and collectors.
 
-## Status
-- Phase 1 implements artist registration, private image/certificate uploads, cryptographic and perceptual hashing, duplicate flagging with reviewer verdicts, reviewer-only verification, immutable verified records with linked addenda, two-party ownership transfers, timestamped provenance, and append-only audit logging.
-- Out-of-phase workflows (gallery-assisted registration, disputes, billing/Flutterwave activation, public stolen/lost registry) are not active.
+## What It Does (Phase 1)
+
+- Artist account registration with email verification and identity-verification gating before first artwork registration.
+- Artist-only artwork registration (draft, edit draft, submit for verification).
+- Private artwork image and certificate uploads (opaque storage keys, signed access URLs).
+- Cryptographic (SHA-256) and perceptual image hashing for duplicate detection.
+- Duplicate flags routed to human review; AI/similarity is advisory only.
+- Reviewer-only artwork verification decisions (`PLATFORM_REVIEWER`).
+- Immutable verified artwork core records; corrections via linked addenda.
+- Two-party ownership transfer requests (both parties must confirm).
+- Timestamped provenance history and append-only audit logging.
+- Role-based access control enforced server-side.
+
+## Roles
+
+- **ARTIST**: Registers own artwork, manages permitted records, participates in transfers.
+- **GALLERY**: Account type supported; gallery-assisted registration is not active in Phase 1.
+- **COLLECTOR**: Views provenance and participates in transfers.
+- **PLATFORM_REVIEWER**: Reviews verification submissions and duplicate flags.
+- **SUPER_ADMIN**: Platform configuration role; no artwork-content access by design.
+
+## Tech Stack
+
+- Next.js (App Router) + TypeScript (strict)
+- PostgreSQL + Prisma
+- Domain-based modules in `src/modules/*`
+- Flutterwave is the locked payment provider (billing not active in Phase 1)
+
+## Project Status
+
+Current implementation target: **Phase 1 - Core Registration & Ownership**.
+
+Not active in Phase 1: gallery-assisted registration/consent workflows as live features, dispute resolution workflows, billing/Flutterwave payment activation, public stolen/lost registry, and unapproved AI capabilities.
 
 ## Setup
-1. Install dependencies: `npm install`
-2. Copy `.env.example` to `.env` and set `DATABASE_URL` and `AUTH_SECRET`.
-3. Generate Prisma client: `npm run prisma:generate`
-4. Apply development migrations: `npm run prisma:migrate:dev`
-5. Seed demo accounts and artworks: `npm run db:seed`
-6. Start app: `npm run dev`
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Copy `.env.example` to `.env` and set required values (`DATABASE_URL`, `AUTH_SECRET`, SMTP, app URL).
+3. Generate Prisma client:
+   ```bash
+   npm run prisma:generate
+   ```
+4. Apply migrations:
+   ```bash
+   npm run prisma:migrate:dev
+   ```
+5. (Optional) Seed demo data:
+   ```bash
+   npm run db:seed
+   ```
+6. Start the app:
+   ```bash
+   npm run dev
+   ```
 
 ## Scripts
-- `npm run lint`
-- `npm run typecheck`
-- `npm run test`
-- `npm run build`
-- `npm run prisma:validate`
-- `npm run prisma:migrate:status`
-- `npm run db:seed`
-- `npm run dev:verification -- <email> <PENDING|PASSED|FAILED>`
 
-## Demo seed data
+- `npm run dev` - start development server
+- `npm run lint` - run ESLint
+- `npm run typecheck` - run TypeScript checks
+- `npm run test` - run tests
+- `npm run build` - production build
+- `npm run prisma:validate` - validate Prisma schema
+- `npm run prisma:migrate:status` - check migration status
+- `npm run db:seed` - seed demo accounts/data (idempotent)
 
-`npm run db:seed` is idempotent and creates:
+## Demo Accounts (after seed)
 
-- `reviewer@artvault.local` — platform reviewer (verification queue)
-- `artist@artvault.local` — verified artist with demo artworks
-- `collector@artvault.local` — collector with a transferred artwork
+- `reviewer@artvault.local` (PLATFORM_REVIEWER)
+- `artist@artvault.local` (ARTIST)
+- `collector@artvault.local` (COLLECTOR)
 
-Default demo password: `ArtVault#2026` (override with `SEED_DEMO_PASSWORD`). Dusk/Lagos-style demo records include a verified artwork with a certificate and addendum, a pending artwork with an unresolved duplicate flag, and a verified artwork with a two-record provenance chain.
+Default demo password: `ArtVault#2026` (override with `SEED_DEMO_PASSWORD`).
 
-## Verification review
+## Local Notes
 
-Only `PLATFORM_REVIEWER` accounts can resolve duplicate flags or approve artwork. Reviewers work from `/review`; similarity scores are advisory and never change artwork status automatically. Verified artwork core fields and ownership history are protected by database triggers, and corrections are recorded as linked addenda.
+- Identity verification is a provider-agnostic gate in Phase 1 (no real KYC provider integrated). For local development only, you can set a user's verification status:
+  ```bash
+  npm run dev:verification -- artist@example.com PASSED
+  ```
+  This does not run in production and does not simulate a real KYC decision.
+- Private files are stored locally under `.artvault-private-storage/` in development and served only through authorized signed routes.
 
+## Security & Integrity Principles
 
-## Local development: identity verification
-
-Identity verification is a provider-agnostic status gate (`User.verificationStatus`). No KYC provider is implemented in Phase 1, so a newly registered artist starts as `PENDING` and cannot register their first artwork. Onboarding step 2 exposes a local simulation provider that records the status without collecting identity documents; a production provider and verification level remain product-owner decisions.
-
-For local testing only, set a status directly:
-
-```bash
-npm run dev:verification -- artist@example.com PASSED
-```
-
-This utility refuses to run when `NODE_ENV=production`, changes only the account's verification status, and does not simulate a real KYC decision. Refresh or sign in again after running it.
+- Server-side authorization and validation for protected actions.
+- Private-by-default artwork files/certificates.
+- No client-trusted roles or payment amounts.
+- Verified records and ownership/provenance history are protected from silent mutation.
+- Audit log is append-only for critical actions.
