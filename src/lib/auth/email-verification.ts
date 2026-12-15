@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 
-const CODE_TTL_MINUTES = 30;
+const CODE_TTL_SECONDS = 30;
 
 function hashCode(code: string) {
   return crypto.createHash("sha256").update(code).digest("hex");
@@ -21,7 +21,7 @@ export function generateVerificationCode() {
 export async function createEmailVerificationCode(userId: string) {
   const code = generateVerificationCode();
   const tokenHash = hashCode(code);
-  const expiresAt = new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000);
+  const expiresAt = new Date(Date.now() + CODE_TTL_SECONDS * 1000);
 
   // Invalidate previous unused codes for this user.
   await prisma.emailVerificationToken.updateMany({

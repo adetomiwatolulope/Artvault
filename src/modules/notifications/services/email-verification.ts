@@ -6,8 +6,8 @@ import { emailVerificationTemplate } from "@/modules/notifications/templates/ema
 
 export async function sendEmailVerificationCode(params: { userId: string; email: string }) {
   const { code, expiresAt } = await createEmailVerificationCode(params.userId);
-  const expiresMinutes = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / (60 * 1000)));
-  const template = emailVerificationTemplate({ code, expiresMinutes });
+  const expiresSeconds = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 1000));
+  const template = emailVerificationTemplate({ code, expiresSeconds });
 
   const transporter = getMailer();
   await transporter.sendMail({

@@ -30,30 +30,22 @@ export function DashboardShell({
   const nav = (
     <nav aria-label="Dashboard navigation" className="av-sidebar-nav">
       <ul className="av-sidebar-list">
-        {DASHBOARD_NAV.map((item) => {
+        {DASHBOARD_NAV.filter((item) => canAccessNav(item, user.role)).map((item) => {
           const Icon = item.icon;
-          const allowed = canAccessNav(item, user.role);
           const current = isNavActive(pathname, item.href);
           const future = item.phase > 1;
           return (
             <li key={item.href}>
-              {allowed ? (
-                <Link
-                  href={item.href}
-                  className={"av-nav-link" + (current ? " is-active" : "")}
-                  aria-current={current ? "page" : undefined}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  <Icon className="av-nav-icon" />
-                  <span className="av-nav-label">{item.label}</span>
-                  {future ? <span className="av-nav-badge">Phase {item.phase}</span> : null}
-                </Link>
-              ) : (
-                <span className="av-nav-link is-disabled" aria-disabled="true" title="Not available for this account role">
-                  <Icon className="av-nav-icon" />
-                  <span className="av-nav-label">{item.label}</span>
-                </span>
-              )}
+              <Link
+                href={item.href}
+                className={"av-nav-link" + (current ? " is-active" : "")}
+                aria-current={current ? "page" : undefined}
+                onClick={() => setMobileOpen(false)}
+              >
+                <Icon className="av-nav-icon" />
+                <span className="av-nav-label">{item.label}</span>
+                {future ? <span className="av-nav-badge">Phase {item.phase}</span> : null}
+              </Link>
             </li>
           );
         })}
