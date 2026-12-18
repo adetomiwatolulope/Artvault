@@ -24,7 +24,7 @@
     "seed": "node prisma/seed.mjs"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.3",
+    "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
     "next": "15.5.15",
     "nodemailer": "^10.6.6",
@@ -43,7 +43,7 @@
     "eslint": "^9.27.0",
     "eslint-config-next": "15.5.15",
     "pg": "^8.23.1",
-    "prisma": "^6.19.3",
+    "prisma": "^8.0.0-rc.45",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"
   }
