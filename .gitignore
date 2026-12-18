@@ -14,7 +14,7 @@ build/
 .env.development.local
 .env.test.local
 .env.production.local
-
+.env.example
 # misc
 .DS_Store
 *.pem
@@ -34,3 +34,4 @@ prisma/*.db
 # Private local storage (opaque keys, never public)
 .artvault-private-storage/
 
+.neon

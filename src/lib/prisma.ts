@@ -3,6 +3,7 @@
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { attachDatabasePool } from "@vercel/functions";
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
@@ -18,12 +19,17 @@ function getConnectionString(): string {
 }
 
 function createPrismaClient(): PrismaClient {
+  const existingPool = globalForPrisma.pgPool;
   const pool =
-    globalForPrisma.pgPool ??
+    existingPool ??
     new Pool({
       connectionString: getConnectionString(),
       max: 10,
     });
+
+  if (!existingPool) {
+    attachDatabasePool(pool);
+  }
 
   const adapter = new PrismaPg(pool);
   const client = new PrismaClient({
